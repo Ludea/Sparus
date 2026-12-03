@@ -58,14 +58,14 @@ jobs:
             --arg repository_name "${{ inputs.repository_name }}" \
             --arg launcher_name   "${{ inputs.launcher_name }}" \
             --arg repository_url  "${{ inputs.repository_url }}" \
-            --arg launcher_url    "${{ inputs.launcher_url }}" \
+            --arg cms_url         "${{ inputs.cms_url }}" \
             '{
               version:         $version,
               games:           ($games | try fromjson catch $games),
               repository_name: $repository_name,
               launcher_name:   $launcher_name,
               repository_url:  $repository_url,
-              launcher_url:    $launcher_url
+              cms_url:         $cms_url
             }' > src-tauri/"${{ inputs.config_filename }}"
       - name: Download Background image and logo
         run: |
@@ -105,6 +105,8 @@ jobs:
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
       - name: Clippy
         run: cargo clippy --manifest-path=src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
+      - name: check and load existing plugins
+        run: vp run plugins --username ${{ secrets.CMS_USERNANE }} --password ${{ secrets.CMS_PASSWORD }}
       - uses: tauri-apps/tauri-action@dev
         id: build
         env:
