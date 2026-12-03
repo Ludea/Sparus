@@ -26,7 +26,9 @@ yarn-error.log*
 yarn.lock
 pnpm-lock.yaml
 /src-tauri/Cargo.lock
-/src-tauri/plugins
+/src-tauri/plugins/*
+!/src-tauri/plugins/.gitkeep
+src/gen/
 
 .vscode
 game/

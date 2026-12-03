@@ -1,0 +1,28 @@
+syntax = "proto3";
+
+package luclerpc;
+
+service Lucle {
+    rpc login                        (Credentials)         returns (User);
+    rpc list_plugin_by_update_server (UpdateServer)        returns (ListPlugins);
+}
+
+message UpdateServer {
+    string path = 1;
+    repeated string plugins = 3;
+    optional string username = 4;
+}
+
+message ListPlugins {
+      repeated string plugins_name = 1;
+}
+
+message Credentials {
+      string username_or_email = 1;
+        string password = 2;
+}
+
+message User {
+      string username = 1;
+        string token = 2;
+}

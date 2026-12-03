@@ -20,7 +20,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "Sparus.json": "Sparus.json"
+      "Sparus.json": "Sparus.json",
+      "plugins/": "plugins/"
     },
     "copyright": "",
     "category": "Game",
