@@ -80,8 +80,12 @@ async fn start_streaming<R: Runtime>(
         }
       }
       Ok(EventType::Delete) => {
-        if let Err(err) =
-          fs::remove_dir_all(format!("{app_data_dir_string}/plugins/{plugin_name}")).await
+        if let Err(err) = fs::remove_dir_all(
+          Path::new(&app_data_dir_string)
+            .join("plugins")
+            .join(&plugin_name),
+        )
+        .await
         {
           report(
             app,
