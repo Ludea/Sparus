@@ -1,4 +1,4 @@
-use std::{env, fs};
+use std::fs;
 use tauri::{Builder, Manager, Runtime, WebviewWindowBuilder};
 use tauri_plugin_store::StoreExt;
 
@@ -79,19 +79,56 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
       }
 
       let plugins_dir = app_data_dir.join("plugins");
-      if let Ok(entries) = fs::read_dir(&plugins_dir) {
-        let local_remotes = app.state::<tauri_plugin_module_federation::LocalRemotes>();
-        for entry in entries.flatten() {
+      let plugin_remotes_file = app_data_dir.join(".plugin-remotes");
+      fs::create_dir_all(&app_data_dir)?;
+      let plugin_names = if plugin_remotes_file.exists() {
+        fs::read_to_string(&plugin_remotes_file)?
+          .lines()
+          .map(str::to_owned)
+          .collect::<Vec<_>>()
+      } else {
+        let bundled_plugins_dir = app
+          .path()
+          .resolve("plugins", tauri::path::BaseDirectory::Resource)?;
+        let bundled_archives_dir = app_data_dir.join(".bundled-plugins");
+        fs::create_dir_all(&plugins_dir)?;
+
+        if bundled_archives_dir.exists() {
+          fs::remove_dir_all(&bundled_archives_dir)?;
+        }
+        fs::create_dir_all(&bundled_archives_dir)?;
+        if bundled_plugins_dir.exists() {
+          for entry in fs::read_dir(&bundled_plugins_dir)? {
+            let entry = entry?;
+            let source = entry.path();
+            if source.is_file() {
+              let destination = bundled_archives_dir.join(entry.file_name());
+              fs::copy(source, destination)?;
+            }
+          }
+        }
+        utils::extract_plugin_archives(&bundled_archives_dir, &plugins_dir)?;
+        fs::remove_dir_all(&bundled_archives_dir)?;
+
+        let mut plugin_names = Vec::new();
+        for entry in fs::read_dir(&plugins_dir)? {
+          let entry = entry?;
           let path = entry.path();
           if !path.is_dir() || !path.join("frontend.js").is_file() {
             continue;
           }
 
-          let name = entry.file_name().to_string_lossy().into_owned();
-          let prefix = format!("https://plugins.sparus.app/{name}/");
-          if let Err(error) = local_remotes.set(&prefix, path) {
-            eprintln!("Failed to register local remote {name}: {error}");
-          }
+          plugin_names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        fs::write(&plugin_remotes_file, plugin_names.join("\n"))?;
+        plugin_names
+      };
+
+      let local_remotes = app.state::<tauri_plugin_module_federation::LocalRemotes>();
+      for name in plugin_names {
+        let prefix = format!("https://plugins.sparus.app/{name}/");
+        if let Err(error) = local_remotes.set(&prefix, plugins_dir.join(&name)) {
+          eprintln!("Failed to register local remote {name}: {error}");
         }
       }
       let store = app.store("Sparus.json")?;
