@@ -59,13 +59,15 @@ jobs:
             --arg launcher_name   "${{ inputs.launcher_name }}" \
             --arg repository_url  "${{ inputs.repository_url }}" \
             --arg cms_url         "${{ inputs.cms_url }}" \
+            --arg plugins_pub_key "${{ secrets.PLUGINS_PUB_KEY }}" \
             '{
               version:         $version,
               games:           ($games | try fromjson catch $games),
               repository_name: $repository_name,
               launcher_name:   $launcher_name,
               repository_url:  $repository_url,
-              cms_url:         $cms_url
+              cms_url:         $cms_url,
+              plugins_pub_key: $plugins_pub_key
             }' > src-tauri/"${{ inputs.config_filename }}"
       - name: Download Background image and logo
         run: |
