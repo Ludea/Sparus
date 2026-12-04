@@ -25,15 +25,6 @@ const green = (value) => color("32", value);
 const yellow = (value) => color("33", value);
 const cyan = (value) => color("36", value);
 const bold = (value) => color("1", value);
-const secrets = new Set();
-
-function safeErrorMessage(error) {
-  let message = error instanceof Error ? error.message : String(error);
-  for (const secret of secrets) {
-    if (secret) message = message.split(secret).join("[REDACTED]");
-  }
-  return message;
-}
 
 function readCredentials(args) {
   const credentials = {};
@@ -181,7 +172,7 @@ async function downloadPlugin(pluginName, token, publicKeyText) {
     },
     async (error) => {
       await removeDownloadedFiles();
-      console.error(red(`[DOWNLOAD FAILED] ${pluginName}: ${safeErrorMessage(error)}`));
+      console.error(red(`[DOWNLOAD FAILED] ${pluginName}`), error);
       return false;
     },
   );
@@ -198,7 +189,6 @@ async function main() {
     return;
   }
   const { username, password } = credentials;
-  secrets.add(password);
   const config = await readConfig();
   if (!config) {
     process.exitCode = 1;
@@ -262,6 +252,6 @@ async function main() {
 }
 
 main().then(undefined, (error) => {
-  console.error(red(`[PLUGIN SYNC FAILED] ${safeErrorMessage(error)}`));
+  console.error(red("[PLUGIN SYNC FAILED]"), error);
   process.exitCode = 1;
 });
