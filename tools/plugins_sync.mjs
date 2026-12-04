@@ -61,6 +61,7 @@ async function readConfig() {
   const publicKey = config.plugins_public_key;
   const repository = config.repository_name;
   const rpcUrl = config.cms_url;
+  const repositoryUrl = config.repository_url;
 
   if (typeof publicKey !== "string" || !publicKey.trim()) {
     console.error(red(`plugins_public_key is missing from ${configPath}`));
@@ -74,8 +75,12 @@ async function readConfig() {
     console.error(red(`cms_url is missing from ${configPath}`));
     return null;
   }
+  if (typeof repositoryUrl !== "string" || !repositoryUrl.trim()) {
+    console.error(red(`repository_url is missing from ${configPath}`));
+    return null;
+  }
 
-  return { publicKey, repository, rpcUrl };
+  return { publicKey, repository, rpcUrl, repositoryUrl };
 }
 
 function safeName(value) {
@@ -101,8 +106,11 @@ function parseMinisignBase64(text, label) {
   return bytes;
 }
 
-async function downloadPlugin(pluginName, token, publicKeyText, rpcUrl) {
-  const url = new URL(`/downloads/plugins/${encodeURIComponent(pluginName)}.zip`, rpcUrl);
+async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
+  const url = new URL(
+    `/downloads/plugins/${encodeURIComponent(pluginName)}.zip`,
+    repositoryUrl,
+  );
   const archivePath = path.join(stagingDir, `${safeName(pluginName)}.zip`);
   const signaturePath = `${archivePath}.minisig`;
   const removeDownloadedFiles = () =>
@@ -204,7 +212,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const { publicKey, repository, rpcUrl } = config;
+  const { publicKey, repository, rpcUrl, repositoryUrl } = config;
 
   console.log(cyan("=================================="));
   console.log(bold(cyan("       SPARUS PLUGIN LIST")));
@@ -247,7 +255,7 @@ async function main() {
   console.log(`Found ${cyan(response.pluginsName.length)} plugins`);
   for (const pluginName of response.pluginsName) {
     console.log(cyan(`[DOWNLOAD] ${pluginName}`));
-    const downloaded = await downloadPlugin(pluginName, token, publicKey, rpcUrl);
+    const downloaded = await downloadPlugin(pluginName, token, publicKey, repositoryUrl);
     if (!downloaded) {
       process.exitCode = 1;
       return;
