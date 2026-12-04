@@ -42,7 +42,7 @@ tauri-plugin-os = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-http = { version = "2", features = ["stream"] }
 tauri-plugin-hotswap = { version = "0.0.5", features = ["zip"] }
-tauri-plugin-module-federation = "1.1.0" 
+tauri-plugin-module-federation = "1.1.1"
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
 tauri-plugin-process = "2"
