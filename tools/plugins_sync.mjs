@@ -107,10 +107,7 @@ function parseMinisignBase64(text, label) {
 }
 
 async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
-  const url = new URL(
-    `/downloads/plugins/${encodeURIComponent(pluginName)}.zip`,
-    repositoryUrl,
-  );
+  const url = new URL(`/downloads/plugins/${encodeURIComponent(pluginName)}.zip`, repositoryUrl);
   const archivePath = path.join(stagingDir, `${safeName(pluginName)}.zip`);
   const signaturePath = `${archivePath}.minisig`;
   const removeDownloadedFiles = () =>
