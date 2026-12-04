@@ -1,6 +1,8 @@
 import { createClient } from "@connectrpc/connect";
 import { createGrpcTransport } from "@connectrpc/connect-node";
-import { createPublicKey, verify as verifySignature } from "node:crypto";
+import { verify as verifyEd25519, hashes as ed25519Hashes } from "@noble/ed25519";
+import { blake2b } from "@noble/hashes/blake2.js";
+import { sha512 } from "@noble/hashes/sha2.js";
 
 import { Lucle } from "../src/gen/lucle_pb.ts";
 
@@ -14,6 +16,7 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
+ed25519Hashes.sha512 = sha512;
 
 const outputDir = path.join(rootDir, "src-tauri", "plugins");
 const stagingDir = `${outputDir}.tmp`;
@@ -87,23 +90,56 @@ function safeName(value) {
   return value.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
-function parseMinisignBase64(text, label) {
-  const encoded = text
-    .split(/\r?\n/)
-    .filter(
-      (line) =>
-        line && !line.startsWith("untrusted comment:") && !line.startsWith("trusted comment:"),
-    )[0];
-  if (!encoded) {
-    console.error(red(`Invalid Minisign ${label} encoding`));
-    return null;
-  }
+function decodeMinisignBase64(encoded, label) {
   const bytes = Buffer.from(encoded, "base64");
-  if (bytes.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) {
-    console.error(red(`Invalid Minisign ${label} encoding`));
-    return null;
+  if (!encoded || bytes.toString("base64").replace(/=+$/, "") !== encoded.replace(/=+$/, "")) {
+    throw new Error(`Invalid Minisign ${label} encoding`);
   }
   return bytes;
+}
+
+function verifyMinisignSignature(signatureText, archive, publicKeyText) {
+  const publicKeyBytes = decodeMinisignBase64(publicKeyText.trim(), "public key");
+  const signatureLines = signatureText.replace(/^\uFEFF/, "").split(/\r?\n/);
+  const signatureIndex = signatureLines.findIndex((line) => line.startsWith("untrusted comment:"));
+  if (signatureIndex < 0) {
+    throw new Error("Invalid Minisign signature format");
+  }
+  const signatureBytes = decodeMinisignBase64(signatureLines[signatureIndex + 1], "signature");
+  const trustedCommentLine = signatureLines[signatureIndex + 2];
+  const globalSignatureBytes = decodeMinisignBase64(signatureLines[signatureIndex + 3], "global signature");
+
+  if (
+    signatureIndex < 0 ||
+    !trustedCommentLine?.startsWith("trusted comment: ") ||
+    publicKeyBytes.length !== 42 ||
+    publicKeyBytes.subarray(0, 2).toString() !== "Ed" ||
+    signatureBytes.length !== 74 ||
+    !["ED", "Ed"].includes(signatureBytes.subarray(0, 2).toString()) ||
+    globalSignatureBytes.length !== 64
+  ) {
+    throw new Error("Unsupported or malformed Minisign signature");
+  }
+
+  const keyId = publicKeyBytes.subarray(2, 10);
+  const signatureKeyId = signatureBytes.subarray(2, 10);
+  if (!keyId.equals(signatureKeyId)) {
+    throw new Error("Minisign key ID mismatch");
+  }
+
+  const publicKey = publicKeyBytes.subarray(10);
+  const signature = signatureBytes.subarray(10);
+  const algorithm = signatureBytes.subarray(0, 2).toString();
+  const signedArchive = algorithm === "ED" ? blake2b(archive, { dkLen: 64 }) : archive;
+  if (!verifyEd25519(signature, signedArchive, publicKey)) {
+    throw new Error("Archive signature verification failed");
+  }
+
+  const trustedComment = Buffer.from(trustedCommentLine.slice("trusted comment: ".length), "utf8");
+  const globalMessage = Buffer.concat([signature, trustedComment]);
+  if (!verifyEd25519(globalSignatureBytes, globalMessage, publicKey)) {
+    throw new Error("Trusted comment verification failed");
+  }
 }
 
 async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
@@ -141,33 +177,7 @@ async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
 
     const archive = await readFile(archivePath);
     const signatureText = await readFile(signaturePath, "utf8");
-    const publicKeyBytes = parseMinisignBase64(publicKeyText, "public key");
-    const signatureBytes = parseMinisignBase64(signatureText, "signature");
-    if (!publicKeyBytes || !signatureBytes) return false;
-
-    if (publicKeyBytes.length !== 42 || publicKeyBytes.subarray(0, 2).toString() !== "Ed") {
-      console.error(red("Unsupported Minisign public key format (expected Ed25519)"));
-      return false;
-    }
-    if (signatureBytes.length !== 74 || signatureBytes.subarray(0, 2).toString() !== "ED") {
-      console.error(red(`Unsupported Minisign signature format for ${pluginName}`));
-      return false;
-    }
-    if (!publicKeyBytes.subarray(2, 10).equals(signatureBytes.subarray(2, 10))) {
-      console.error(red(`Minisign key ID mismatch for ${pluginName}`));
-      return false;
-    }
-
-    const spkiPrefix = Buffer.from("302a300506032b6570032100", "hex");
-    const key = createPublicKey({
-      key: Buffer.concat([spkiPrefix, publicKeyBytes.subarray(10)]),
-      format: "der",
-      type: "spki",
-    });
-    if (!verifySignature(null, archive, key, signatureBytes.subarray(10))) {
-      console.error(red(`Invalid Minisign signature: ${pluginName}`));
-      return false;
-    }
+    verifyMinisignSignature(signatureText, archive, publicKeyText);
     return true;
   });
 
