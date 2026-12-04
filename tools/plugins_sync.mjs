@@ -17,7 +17,6 @@ const rootDir = path.resolve(__dirname, "..");
 
 const outputDir = path.join(rootDir, "src-tauri", "plugins");
 const stagingDir = `${outputDir}.tmp`;
-const rpcUrl = "https://web.marlin-atlas.ts.net";
 const useColors = process.stdout.isTTY && !process.env.NO_COLOR;
 const color = (code, value) => (useColors ? `\u001b[${code}m${value}\u001b[0m` : value);
 const red = (value) => color("31", value);
@@ -59,6 +58,7 @@ async function readConfig() {
   const config = JSON.parse(await readFile(configPath, "utf8"));
   const publicKey = config.plugins_public_key;
   const repository = config.repository_name;
+  const rpcUrl = config.cms_url;
 
   if (typeof publicKey !== "string" || !publicKey.trim()) {
     console.error(red(`plugins_public_key is missing from ${configPath}`));
@@ -68,8 +68,12 @@ async function readConfig() {
     console.error(red(`repository_name is missing from ${configPath}`));
     return null;
   }
+  if (typeof rpcUrl !== "string" || !rpcUrl.trim()) {
+    console.error(red(`cms_url is missing from ${configPath}`));
+    return null;
+  }
 
-  return { publicKey, repository };
+  return { publicKey, repository, rpcUrl };
 }
 
 function safeName(value) {
@@ -95,7 +99,7 @@ function parseMinisignBase64(text, label) {
   return bytes;
 }
 
-async function downloadPlugin(pluginName, token, publicKeyText) {
+async function downloadPlugin(pluginName, token, publicKeyText, rpcUrl) {
   const url = new URL(`/downloads/plugins/${encodeURIComponent(pluginName)}.zip`, rpcUrl);
   const archivePath = path.join(stagingDir, `${safeName(pluginName)}.zip`);
   const signaturePath = `${archivePath}.minisig`;
@@ -194,7 +198,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const { publicKey, repository } = config;
+  const { publicKey, repository, rpcUrl } = config;
 
   console.log(cyan("=================================="));
   console.log(bold(cyan("       SPARUS PLUGIN LIST")));
@@ -237,7 +241,7 @@ async function main() {
   console.log(`Found ${cyan(response.pluginsName.length)} plugins`);
   for (const pluginName of response.pluginsName) {
     console.log(cyan(`[DOWNLOAD] ${pluginName}`));
-    const downloaded = await downloadPlugin(pluginName, token, publicKey);
+    const downloaded = await downloadPlugin(pluginName, token, publicKey, rpcUrl);
     if (!downloaded) {
       process.exitCode = 1;
       return;
