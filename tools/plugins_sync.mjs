@@ -46,7 +46,9 @@ function readCredentials(args) {
   }
 
   if (!credentials.username) {
-    console.error(yellow("Usage: pnpm plugins --username <username> (set SPARUS_PASSWORD in the environment)"));
+    console.error(
+      yellow("Usage: pnpm plugins --username <username> (set SPARUS_PASSWORD in the environment)"),
+    );
     return null;
   }
 
