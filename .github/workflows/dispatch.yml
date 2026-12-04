@@ -108,7 +108,9 @@ jobs:
       - name: Clippy
         run: cargo clippy --manifest-path=src-tauri/Cargo.toml --all-targets --all-features -- -D warnings
       - name: check and load existing plugins
-        run: vp run plugins --username ${{ secrets.CMS_USERNAME }} --password ${{ secrets.CMS_PASSWORD }}
+        env:
+          SPARUS_PASSWORD: ${{ secrets.CMS_PASSWORD }}
+        run: vp run plugins --username ${{ secrets.CMS_USERNAME }}
       - uses: tauri-apps/tauri-action@dev
         id: build
         env:

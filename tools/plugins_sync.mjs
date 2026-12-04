@@ -30,7 +30,7 @@ function readCredentials(args) {
 
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
-    if (!["--username", "--password"].includes(option)) {
+    if (option !== "--username") {
       console.error(red(`Unknown argument: ${option}`));
       return null;
     }
@@ -45,8 +45,8 @@ function readCredentials(args) {
     index += 1;
   }
 
-  if (!credentials.username || !credentials.password) {
-    console.error(yellow("Usage: pnpm plugins --username <username> --password <password>"));
+  if (!credentials.username) {
+    console.error(yellow("Usage: pnpm plugins --username <username> (set SPARUS_PASSWORD in the environment)"));
     return null;
   }
 
@@ -188,11 +188,15 @@ async function downloadPlugin(pluginName, token, publicKeyText, rpcUrl) {
 
 async function main() {
   const credentials = readCredentials(process.argv.slice(2));
-  if (!credentials) {
+  const password = process.env.SPARUS_PASSWORD;
+  if (!credentials || !password) {
+    if (credentials && !password) {
+      console.error(red("SPARUS_PASSWORD is not set"));
+    }
     process.exitCode = 1;
     return;
   }
-  const { username, password } = credentials;
+  const { username } = credentials;
   const config = await readConfig();
   if (!config) {
     process.exitCode = 1;
