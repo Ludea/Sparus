@@ -107,7 +107,10 @@ function verifyMinisignSignature(signatureText, archive, publicKeyText) {
   }
   const signatureBytes = decodeMinisignBase64(signatureLines[signatureIndex + 1], "signature");
   const trustedCommentLine = signatureLines[signatureIndex + 2];
-  const globalSignatureBytes = decodeMinisignBase64(signatureLines[signatureIndex + 3], "global signature");
+  const globalSignatureBytes = decodeMinisignBase64(
+    signatureLines[signatureIndex + 3],
+    "global signature",
+  );
 
   if (
     signatureIndex < 0 ||
