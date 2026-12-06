@@ -18,6 +18,7 @@ import { SparusErrorContext } from "utils/Context";
 import { Plugins } from "components/Plugins";
 
 const isDev = import.meta.env.DEV;
+const tauriPlugin = tauriRuntimePlugin();
 
 const PluginLoader: FC = () => {
   const [pluginPath, setPluginsPath] = useState<string[]>([]);
@@ -38,7 +39,7 @@ const PluginLoader: FC = () => {
       remotes: [],
     });
 
-    instance.registerPlugins([tauriRuntimePlugin()]);
+    instance.registerPlugins([tauriPlugin]);
 
     instance.registerShared({
       react: {
