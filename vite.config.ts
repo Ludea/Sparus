@@ -7,7 +7,7 @@ export default defineConfig({
   define: {
     process: { env: {} },
   },
-  plugins: [react({ reactRefreshHost: "http://localhost:3000" })] as PluginOption[],
+  plugins: [react({}) ] as PluginOption[],
   resolve: {
     tsconfigPaths: true,
   },
