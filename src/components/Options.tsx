@@ -84,9 +84,11 @@ function Options() {
             onChange={(event) => {
               setRepositoryUrl(event.target.value);
               store.set("repository_url", event.target.value).catch((err: unknown) => {
-                setGlobalError(
-                  (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                );
+                let error: SparusError = {
+                  kind: "store",
+                  message: "Failed to set repository url: ".concat(err as string),
+                };
+                setGlobalError(error);
               });
             }}
           />
@@ -103,9 +105,11 @@ function Options() {
                 onChange={(event) => {
                   setWorkspacePath(event.target.value);
                   store.set("workspace_path", event.target.value).catch((err: unknown) => {
-                    setGlobalError(
-                      (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                    );
+                    let error: SparusError = {
+                      kind: "store",
+                      message: "Failed to set installation path: ".concat(err as string),
+                    };
+                    setGlobalError(error);
                   });
                 }}
               />
@@ -125,16 +129,20 @@ function Options() {
                         store
                           .set("workspace_path", dir.concat(gameSubPath))
                           .catch((err: unknown) => {
-                            setGlobalError(
-                              (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                            );
+                            let error: SparusError = {
+                              kind: "store",
+                              message: "Failed to set installation path: ".concat(err as string),
+                            };
+                            setGlobalError(error);
                           });
                       }
                     })
                     .catch((err: unknown) => {
-                      setGlobalError(
-                        (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                      );
+                      let error: SparusError = {
+                        kind: "store",
+                        message: "Failed to set installation path: ".concat(err as string),
+                      };
+                      setGlobalError(error);
                     });
                 }}
               >
@@ -150,18 +158,26 @@ function Options() {
                   setAutostart(event.target.checked);
                   if (autostart) {
                     enable().catch((err: unknown) => {
-                      setGlobalError(
-                        (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                      );
+                      let error: SparusError = {
+                        kind: "autostart",
+                        message: "Failed to set autostart: ".concat(err as string),
+                      };
+                      setGlobalError(error);
                     });
                   } else
                     disable().catch((err: unknown) => {
-                      setGlobalError(
-                        (err as SparusError).kind.concat(": ", (err as SparusError).message),
-                      );
+                      let error: SparusError = {
+                        kind: "autostart",
+                        message: "Failed to unset autostart: ".concat(err as string),
+                      };
+                      setGlobalError(error);
                     });
                   store.set("autostart", event.target.value).catch((err: unknown) => {
-                    setGlobalError(err);
+                    let error: SparusError = {
+                      kind: "store",
+                      message: "Failed to set autostart: ".concat(err as string),
+                    };
+                    setGlobalError(error);
                   });
                 }}
                 slotProps={{
@@ -178,7 +194,11 @@ function Options() {
           aria-label="delete"
           onClick={() => {
             remove("game", { recursive: true }).catch((err: unknown) => {
-              setGlobalError((err as SparusError).kind.concat(": ", (err as SparusError).message));
+              let error: SparusError = {
+                kind: "delete",
+                message: "Failed to delete game: ".concat(err as string),
+              };
+              setGlobalError(error);
             });
           }}
         >
