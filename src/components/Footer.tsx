@@ -162,12 +162,8 @@ function Footer() {
         setLoading(false);
         setAppliedOutputBytesPerSec("");
       })
-      .catch((err: unknown) => {
-        let error: SparusError = {
-          kind: "update",
-          message: "Failed to install update: ".concat(err as string),
-        };
-        setGlobalError(error);
+      .catch((err: SparusError) => {
+        setGlobalError(err);
         if (type === "launcher") setLauncherState("update_available");
         if (type === "game") setGameState("not_installed");
         setLoading(false);
@@ -189,21 +185,13 @@ function Footer() {
 
         invoke<string>("get_current_path")
           .then((path) => {
-            store.set("workspace_path", path).catch((err: unknown) => {
-              let error: SparusError = {
-                kind: "path",
-                message: "Failed to set workspace path: ".concat(err as string),
-              };
-              setGlobalError(error);
+            store.set("workspace_path", path).catch((err: SparusError) => {
+              setGlobalError(err);
             });
             setWorkspacePath(path);
           })
-          .catch((err: unknown) => {
-            let error: SparusError = {
-              kind: "path",
-              message: "Failed to get current path: ".concat(err as string),
-            };
-            setGlobalError(error);
+          .catch((err: SparusError) => {
+            setGlobalError(err);
           });
 
         const workdirSubPath = host === "windows" ? "\\game" : "/game";
@@ -215,14 +203,10 @@ function Footer() {
             setGameName(name);
             setGameState("play");
           })
-          .catch((err: unknown) => {
+          .catch((err: SparusError) => {
             setGameState("not_installed");
-            if ((err as SparusError).kind !== "game") {
-              let error: SparusError = {
-                kind: "update",
-                message: "Failed to check for updates: ".concat(err as string),
-              };
-              setGlobalError(error);
+            if (err.kind !== "game") {
+              setGlobalError(err);
             }
           });
 
@@ -242,21 +226,14 @@ function Footer() {
                       });
                     }
                   })
-                  .catch((err: unknown) => {
-                    let error: SparusError = {
-                      kind: "update",
-                      message: "Failed to check for updates: ".concat(err as string),
-                    };
-                    setGlobalError(error);
+                  .catch((err: SparusError) => {
+                    console.log("update_available error", err);
+                    setGlobalError(err);
                   })
               : null,
           )
-          .catch((err: unknown) => {
-            let error: SparusError = {
-              kind: "update",
-              message: "Failed to check for updates: ".concat(err as string),
-            };
-            setGlobalError(error);
+          .catch((err: SparusError) => {
+            setGlobalError(err);
           });
 
         if (gameState === "play")
@@ -275,29 +252,17 @@ function Footer() {
                         });
                       }
                     })
-                    .catch((err: unknown) => {
-                      let error: SparusError = {
-                        kind: "update",
-                        message: "Failed to check for updates: ".concat(err as string),
-                      };
-                      setGlobalError(error);
+                    .catch((err: SparusError) => {
+                      setGlobalError(err);
                     })
                 : null,
             )
-            .catch((err: unknown) => {
-              let error: SparusError = {
-                kind: "update",
-                message: "Failed to check for updates: ".concat(err as string),
-              };
-              setGlobalError(error);
+            .catch((err: SparusError) => {
+              setGlobalError(err);
             });
       })
-      .catch((err: unknown) => {
-        let error: SparusError = {
-          kind: "update",
-          message: "Failed to check for updates: ".concat(err as string),
-        };
-        setGlobalError(error);
+      .catch((err: SparusError) => {
+        setGlobalError(err);
       });
 
     listen<UpdateEvent>("sparus://downloadinfos", (event) => {
@@ -313,24 +278,14 @@ function Footer() {
       setAppliedOutputBytesStart(convertReadableData(event.payload.applied_output_bytes_start));
       setAppliedOutputBytesEnd(convertReadableData(event.payload.applied_output_bytes_end));
       setAppliedOutputBytesPerSec(convertReadableData(event.payload.applied_output_bytes_per_sec));
-    }).catch((err: unknown) => {
-      let error: SparusError = {
-        kind: "update",
-        message: "Failed to check for updates: ".concat(err as string),
-      };
-      setGlobalError(error);
+    }).catch((err: SparusError) => {
+      setGlobalError(err);
     });
 
-    // Plugin install/update/delete runs in a background task with no command to
-    // return an error through, so it reports failures on this event instead.
     listen<SparusError>("sparus://pluginerror", (event) => {
       setGlobalError(event.payload);
-    }).catch((err: unknown) => {
-      let error: SparusError = {
-        kind: "plugin_event",
-        message: "Failed to listen for plugin errors: ".concat(err as string),
-      };
-      setGlobalError(error);
+    }).catch((err: SparusError) => {
+      setGlobalError(err);
     });
   }, [gameState, launcherState, globalError]);
 
@@ -340,12 +295,8 @@ function Footer() {
     };
     const command = Command.create(shell, [...arg, workspacePath.concat("/game/", gameName)], opts);
 
-    command.spawn().catch((err: unknown) => {
-      let error: SparusError = {
-        kind: "update",
-        message: "Failed to spawn command: ".concat(err as string),
-      };
-      setGlobalError(error);
+    command.spawn().catch((err: SparusError) => {
+      setGlobalError(err);
     });
   };
 
@@ -403,7 +354,7 @@ function Footer() {
               if (activeSource === "launcher")
                 switch (launcherState) {
                   case "restart":
-                    relaunch().catch((err: unknown) => {
+                    relaunch().catch((err: SparusError) => {
                       setGlobalError(err);
                     });
                     break;

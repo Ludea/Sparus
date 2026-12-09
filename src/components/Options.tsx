@@ -47,8 +47,12 @@ function Options() {
         if (workspace_path) setWorkspacePath(workspace_path);
         if (autostart) setAutostart(autostart);
       })
-      .catch((err: unknown) => {
-        setGlobalError((err as SparusError).kind.concat(": ", (err as SparusError).message));
+      .catch((err: SparusError) => {
+        let error: SparusError = {
+          kind: "store",
+          message: "Failed to get store values: ".concat(err.message),
+        };
+        setGlobalError(error);
       });
   });
 
