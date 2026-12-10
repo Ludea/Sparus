@@ -7,7 +7,7 @@ export default defineConfig({
   define: {
     process: { env: {} },
   },
-  plugins: [react({}) ] as PluginOption[],
+  plugins: [react({})] as PluginOption[],
   resolve: {
     tsconfigPaths: true,
   },
