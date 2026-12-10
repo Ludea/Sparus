@@ -94,7 +94,7 @@ impl Serialize for SparusError {
       }
       SparusError::Status(err) => {
         s.serialize_field("kind", "status")?;
-        s.serialize_field("message", &err.to_string())?;
+        s.serialize_field("message", &err.message().to_string())?;
       }
       SparusError::StripPrefix(err) => {
         s.serialize_field("kind", "strip_prefix")?;
