@@ -31,7 +31,6 @@ function App() {
   );
 
   useEffect(() => {
-    console.log("errorCache", errorCache);
     if (!import.meta.env.DEV) return;
     const preventRefresh = (event: KeyboardEvent) => {
       if (
