@@ -227,7 +227,6 @@ function Footer() {
                     }
                   })
                   .catch((err: SparusError) => {
-                    console.log("update_available error", err);
                     setGlobalError(err);
                   })
               : null,
