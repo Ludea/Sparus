@@ -54,7 +54,6 @@ async fn start_streaming<R: Runtime>(
       list_plugin: plugins,
     })
     .await?;
-  println!("Connected to RPC server, streaming plugin events...");
   let mut stream = response.into_inner();
   loop {
     let item = match stream.message().await {
@@ -62,7 +61,6 @@ async fn start_streaming<R: Runtime>(
       Ok(None) => return Ok(()),
       Err(status) => return Err(SparusError::Status(status)),
     };
-    println!("Received plugin event: {:?}", item);
     let plugin_name = item.plugin;
     let url = format!("{}/plugins/{}", plugins_url, plugin_name);
     match EventType::try_from(item.event_type) {
