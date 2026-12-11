@@ -26,7 +26,7 @@ tauri = { version = "2", features = ["tray-icon", "protocol-asset"] }
 semver = "1.0.16"
 libspeedupdate = { git = "https://github.com/ludea/speedupdate" }
 prost = "0.14"
-tonic = "0.14.0"
+tonic = { version = "0.14.0", features = ["tls-native-roots", "tls-aws-lc", "_tls-any"] } 
 tonic-prost = "0.14"
 tokio-stream = "0.1"
 getrandom = "0.4.1"
@@ -41,7 +41,6 @@ tauri-plugin-dialog = "2"
 tauri-plugin-os = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-http = { version = "2", features = ["stream"] }
-tauri-plugin-hotswap = { version = "0.0.5", features = ["zip"] }
 tauri-plugin-module-federation = "1.1.2"
 
 [target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]

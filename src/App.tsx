@@ -13,9 +13,6 @@ import DesktopBackground from "assets/DesktopBackground.jpg";
 import { SparusErrorContext, StoreProvider } from "utils/Context";
 import { PluginManager } from "components/PluginsManager";
 
-//OTA Api
-import { checkUpdate, applyUpdate, notifyReady } from "tauri-plugin-hotswap-api";
-
 import type { SparusError, SparusErrorContextType } from "utils/Context";
 
 function App() {
@@ -34,38 +31,20 @@ function App() {
   );
 
   useEffect(() => {
-    if (import.meta.env.DEV) {
-      window.addEventListener("keydown", (event) => {
-        if (
-          event.key === "F5" ||
-          (event.ctrlKey && event.key === "g") ||
-          (event.ctrlKey && event.key === "f")
-        ) {
-          event.preventDefault();
-        }
-      });
-
-      notifyReady()
-        .then(() => {
-          checkUpdate()
-            .then((result) => {
-              if (result.available) {
-                applyUpdate()
-                  .then(() => {
-                    window.location.reload();
-                  })
-                  .catch((error) => {
-                    setGlobalError({ kind: "update", message: "Failed to apply update: " + error });
-                  });
-              }
-            })
-            .catch(() => {});
-        })
-        .catch((error) => {
-          setGlobalError({ kind: "update", message: "Failed to notify ready: " + error });
-        });
-    }
-  }, [globalError]);
+    console.log("errorCache", errorCache);
+    if (!import.meta.env.DEV) return;
+    const preventRefresh = (event: KeyboardEvent) => {
+      if (
+        event.key === "F5" ||
+        (event.ctrlKey && event.key === "g") ||
+        (event.ctrlKey && event.key === "f")
+      ) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", preventRefresh);
+    return () => window.removeEventListener("keydown", preventRefresh);
+  }, []);
 
   return (
     <SparusErrorContext.Provider value={errorCache}>

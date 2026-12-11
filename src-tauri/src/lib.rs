@@ -10,6 +10,7 @@ use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_fs::FsExt;
 
 mod errors;
+mod frontend_assets;
 mod plugins;
 mod rpc;
 #[cfg(desktop)]
@@ -26,13 +27,19 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
   let spawner: updater::LocalSpawner<R> = updater::LocalSpawner::new();
   let plugins_manager: plugins::PluginSystem = plugins::PluginSystem::new();
 
-  let context = tauri::generate_context!();
-  let (hotswap, _) = tauri_plugin_hotswap::init(context).expect("failed to initialize hotswap");
+  let mut context = tauri::tauri_build_context!();
+  let frontend_asset_dir = std::sync::Arc::new(std::sync::RwLock::new(None));
+  let embedded_assets = context.set_assets(Box::new(frontend_assets::EmptyAssets));
+  context.set_assets(Box::new(frontend_assets::FrontendAssets::new(
+    embedded_assets,
+    frontend_asset_dir.clone(),
+  )));
+  let frontend_asset_dir_for_setup = frontend_asset_dir;
 
   builder = builder
     .manage(spawner)
     .manage(plugins_manager.clone())
-    .setup(|app| {
+    .setup(move |app| {
       let config_file = "Sparus.json";
       let store_file_content;
       let app_data_dir = app
@@ -40,6 +47,9 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
         .app_data_dir()
         .expect("Unable to access to config directory");
       let store_file_destination = app_data_dir.join(config_file);
+      *frontend_asset_dir_for_setup
+        .write()
+        .expect("frontend asset path lock poisoned") = Some(app_data_dir.join("frontend"));
 
       #[cfg(mobile)]
       {
@@ -132,7 +142,7 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
         }
       }
       let store = app.store("Sparus.json")?;
-      let cms_url = match store.get("launcher_url") {
+      let cms_url = match store.get("cms_url") {
         Some(url_json) => {
           if let tauri_plugin_store::JsonValue::String(url_string) = url_json {
             url_string
@@ -187,7 +197,6 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
 
       Ok(())
     })
-    .plugin(hotswap)
     .plugin(tauri_plugin_module_federation::init(None))
     .plugin(tauri_plugin_os::init())
     .plugin(tauri_plugin_notification::init())
@@ -223,7 +232,7 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
       utils::get_current_path,
       utils::get_game_exe_name
     ])
-    .build(tauri::tauri_build_context!())
+    .build(context)
     .expect("error while building Sparus application");
 
   app.run(move |_app_handle, _event| {

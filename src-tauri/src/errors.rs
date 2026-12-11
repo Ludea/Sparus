@@ -22,6 +22,8 @@ pub enum SparusError {
   #[error(transparent)]
   Rpc(#[from] tonic::transport::Error),
   #[error(transparent)]
+  RpcUri(#[from] tonic::codegen::http::uri::InvalidUri),
+  #[error(transparent)]
   Status(#[from] tonic::Status),
   #[error(transparent)]
   StripPrefix(#[from] path::StripPrefixError),
@@ -90,6 +92,10 @@ impl Serialize for SparusError {
       }
       SparusError::Rpc(err) => {
         s.serialize_field("kind", "rpc")?;
+        s.serialize_field("message", &err.to_string())?;
+      }
+      SparusError::RpcUri(err) => {
+        s.serialize_field("kind", "rpc url")?;
         s.serialize_field("message", &err.to_string())?;
       }
       SparusError::Status(err) => {

@@ -64,11 +64,5 @@
         "script-src": "'self' tauri://localhost asset: http://asset.localhost http://localhost:3000"
       }
     }
-  },
-    "plugins": {
-    "hotswap": {
-      "endpoint": "https://hotswap.dev/api/v1",
-      "pubkey": "${{ secrets.HOTSAPWAP_PUBKEY }}"
     }
-  }
 }

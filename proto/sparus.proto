@@ -10,6 +10,7 @@ enum EventType {
   INSTALL = 0;
   UPDATE = 1;
   DELETE = 2;
+  UPDATE_FRONTEND = 3;
 }
 
 message Message {

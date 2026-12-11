@@ -11,13 +11,13 @@ use std::{
   io::{Cursor, Read},
   path::{Path, PathBuf},
 };
-use tauri::{AppHandle, Emitter, Runtime};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 use tauri_plugin_http::reqwest;
 use tokio::{
   fs,
   time::{sleep, Duration},
 };
-use tonic::transport::Channel;
+use tonic::transport::{Channel, ClientTlsConfig};
 
 pub const PLUGIN_ERROR_EVENT: &str = "sparus://pluginerror";
 
@@ -54,7 +54,7 @@ async fn start_streaming<R: Runtime>(
       list_plugin: plugins,
     })
     .await?;
-
+  println!("Connected to RPC server, streaming plugin events...");
   let mut stream = response.into_inner();
   loop {
     let item = match stream.message().await {
@@ -62,7 +62,7 @@ async fn start_streaming<R: Runtime>(
       Ok(None) => return Ok(()),
       Err(status) => return Err(SparusError::Status(status)),
     };
-
+    println!("Received plugin event: {:?}", item);
     let plugin_name = item.plugin;
     let url = format!("{}/plugins/{}", plugins_url, plugin_name);
     match EventType::try_from(item.event_type) {
@@ -93,6 +93,32 @@ async fn start_streaming<R: Runtime>(
           );
         }
       }
+      Ok(EventType::UpdateFrontend) => {
+        if let Err(err) = download_and_write_frontend(
+          app_data_dir.clone(),
+          format!("{plugins_url}/frontend"),
+          &plugins_public_key,
+        )
+        .await
+        {
+          report(
+            app,
+            SparusError::PluginEvent(format!("Frontend update failed: {err}")),
+          );
+        } else if let Some(window) = app.get_webview_window("main") {
+          if let Err(err) = window.eval("window.location.reload()") {
+            report(
+              app,
+              SparusError::PluginEvent(format!("Frontend updated but reload failed: {err}")),
+            );
+          }
+        } else {
+          report(
+            app,
+            SparusError::PluginEvent("Frontend updated but the main window was not found".into()),
+          );
+        }
+      }
       Err(_) => {
         report(
           app,
@@ -118,9 +144,37 @@ pub async fn start_rpc_client<R: Runtime>(
   const MAX_BACKOFF: Duration = Duration::from_secs(60);
 
   let mut backoff = MIN_BACKOFF;
+
+  let endpoint = match Channel::from_shared(cms_url.clone()) {
+    Ok(endpoint) => {
+      if cms_url.starts_with("https://") {
+        match endpoint.tls_config(ClientTlsConfig::new().with_native_roots()) {
+          Ok(endpoint) => endpoint,
+          Err(err) => {
+            report(&app, SparusError::Rpc(err));
+            return;
+          }
+        }
+      } else if cms_url.starts_with("http://") {
+        endpoint
+      } else {
+        report(
+          &app,
+          SparusError::PluginInternal("Unsupported RPC URL scheme".into()),
+        );
+        return;
+      }
+    }
+    Err(err) => {
+      report(&app, SparusError::RpcUri(err));
+      return;
+    }
+  };
+
   loop {
-    match EventClient::connect(cms_url.clone()).await {
-      Ok(mut client) => {
+    match endpoint.connect().await {
+      Ok(channel) => {
+        let mut client = EventClient::new(channel);
         backoff = MIN_BACKOFF;
         if let Err(err) = start_streaming(
           &app,
@@ -149,8 +203,40 @@ async fn download_and_write_file(
   plugin_name: &str,
   public_key: &str,
 ) -> Result<(), SparusError> {
-  if plugin_name.is_empty()
-    || !plugin_name
+  download_and_extract_archive(
+    url,
+    plugin_name,
+    public_key,
+    app_data_dir.join("plugins").join(plugin_name),
+    false,
+  )
+  .await
+}
+
+async fn download_and_write_frontend(
+  app_data_dir: PathBuf,
+  url: String,
+  public_key: &str,
+) -> Result<(), SparusError> {
+  download_and_extract_archive(
+    url,
+    "frontend",
+    public_key,
+    app_data_dir.join("frontend"),
+    true,
+  )
+  .await
+}
+
+async fn download_and_extract_archive(
+  url: String,
+  package_name: &str,
+  public_key: &str,
+  destination_dir: PathBuf,
+  require_frontend_entrypoint: bool,
+) -> Result<(), SparusError> {
+  if package_name.is_empty()
+    || !package_name
       .chars()
       .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
   {
@@ -164,7 +250,7 @@ async fn download_and_write_file(
     ));
   }
 
-  let archive_url = format!("{url}/{plugin_name}.zip");
+  let archive_url = format!("{url}/{package_name}.zip");
   let signature_url = format!("{archive_url}.minisig");
   let archive = download_bytes(archive_url).await?;
   let signature_text = String::from_utf8(download_bytes(signature_url).await?)?;
@@ -172,9 +258,11 @@ async fn download_and_write_file(
   let signature = minisign_verify::Signature::decode(&signature_text)?;
   key.verify(&archive, &signature, false)?;
 
-  let plugins_dir = app_data_dir.join("plugins");
-  fs::create_dir_all(&plugins_dir).await?;
-  let staging_dir = plugins_dir.join(format!(".{plugin_name}.installing"));
+  let parent_dir = destination_dir
+    .parent()
+    .ok_or_else(|| SparusError::PluginEvent("Invalid archive destination".into()))?;
+  fs::create_dir_all(parent_dir).await?;
+  let staging_dir = parent_dir.join(format!(".{package_name}.installing"));
   if fs::try_exists(&staging_dir).await? {
     fs::remove_dir_all(&staging_dir).await?;
   }
@@ -202,11 +290,29 @@ async fn download_and_write_file(
     }
   }
 
-  let destination_dir = plugins_dir.join(plugin_name);
-  if fs::try_exists(&destination_dir).await? {
-    fs::remove_dir_all(&destination_dir).await?;
+  if require_frontend_entrypoint && !staging_dir.join("index.html").is_file() {
+    let _ = fs::remove_dir_all(&staging_dir).await;
+    return Err(SparusError::PluginEvent(
+      "Frontend archive is missing index.html at its root".into(),
+    ));
   }
-  fs::rename(&staging_dir, &destination_dir).await?;
+
+  let previous_dir = parent_dir.join(format!(".{package_name}.previous"));
+  if fs::try_exists(&previous_dir).await? {
+    fs::remove_dir_all(&previous_dir).await?;
+  }
+  if fs::try_exists(&destination_dir).await? {
+    fs::rename(&destination_dir, &previous_dir).await?;
+  }
+  if let Err(error) = fs::rename(&staging_dir, &destination_dir).await {
+    if fs::try_exists(&previous_dir).await? {
+      let _ = fs::rename(&previous_dir, &destination_dir).await;
+    }
+    return Err(error.into());
+  }
+  if fs::try_exists(&previous_dir).await? {
+    let _ = fs::remove_dir_all(previous_dir).await;
+  }
 
   Ok(())
 }
