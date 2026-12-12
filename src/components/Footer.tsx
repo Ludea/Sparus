@@ -212,7 +212,14 @@ function Footer() {
 
         const repo_name = repository_name ?? "";
         invoke("update_available", {
-          repositoryUrl: repository_url?.concat("/", repo_name, "/launcher/", platform, "/"),
+          repositoryUrl: repository_url?.concat(
+            "/",
+            "downloads/",
+            repo_name,
+            "/launcher/",
+            platform,
+            "/",
+          ),
         })
           .then((is_available) =>
             is_available
@@ -237,7 +244,14 @@ function Footer() {
 
         if (gameState === "play")
           invoke("update_available", {
-            repositoryUrl: repository_url?.concat("/", repo_name, "/game/", platform, "/"),
+            repositoryUrl: repository_url?.concat(
+              "/",
+              "downloads/",
+              repo_name,
+              "/game/",
+              platform,
+              "/",
+            ),
           })
             .then((is_available) =>
               is_available
