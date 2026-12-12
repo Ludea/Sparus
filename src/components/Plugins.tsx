@@ -44,7 +44,11 @@ export const Plugins = ({ path, register, mf }: PluginsManagerProps & { mf: Modu
           setComponent(() => mod.default);
         })
         .catch((err: Error) => {
-          if (!cancelled) setGlobalError({ kind: "plugin", message: err.message });
+          if (!(err instanceof Error && err.message.includes("RUNTIME-008"))) {
+            if (!cancelled) {
+              setGlobalError({ kind: "plugin", message: err.message });
+            }
+          }
         });
     };
 
