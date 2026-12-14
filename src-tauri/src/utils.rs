@@ -9,7 +9,7 @@ use std::{
   path::Path,
 };
 use tauri::{command, AppHandle, Runtime};
-use tauri_plugin_store::StoreExt;
+use tauri_plugin_store::{JsonValue, Store, StoreExt};
 
 #[derive(Debug, Deserialize)]
 pub struct Root {
@@ -90,6 +90,14 @@ fn initial_version<R: Runtime>(app: AppHandle<R>) -> Result<String, SparusError>
     }
     None => Err(SparusError::NoVersion),
   }
+}
+
+pub fn get_or_set<R: Runtime>(store: &Store<R>, key: &str, default: &str) -> String {
+  if let Some(JsonValue::String(value)) = store.get(key) {
+    return value;
+  }
+  store.set(key, default);
+  default.to_owned()
 }
 
 pub fn extract_plugin_archives(

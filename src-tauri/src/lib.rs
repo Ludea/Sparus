@@ -42,14 +42,18 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
     .setup(move |app| {
       let config_file = "Sparus.json";
       let store_file_content;
+      let app_config_dir = app
+        .path()
+        .app_config_dir()
+        .expect("Unable to access to config directory");
       let app_data_dir = app
         .path()
         .app_data_dir()
-        .expect("Unable to access to config directory");
-      let store_file_destination = app_data_dir.join(config_file);
+        .expect("Unable to access to data directory");
+      let store_file_destination = app_config_dir.join(config_file);
       *frontend_asset_dir_for_setup
         .write()
-        .expect("frontend asset path lock poisoned") = Some(app_data_dir.join("frontend"));
+        .expect("frontend asset path lock poisoned") = Some(app_config_dir.join("frontend"));
 
       #[cfg(mobile)]
       {
@@ -83,7 +87,7 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
       window.build()?;
 
       if !store_file_destination.exists() {
-        fs::create_dir_all(&app_data_dir).expect("Cannot create app data directory");
+        fs::create_dir_all(&app_config_dir).expect("Cannot create app config directory");
         fs::write(&store_file_destination, &store_file_content)
           .expect("Cannot copy default Store file");
       }
@@ -142,49 +146,11 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
         }
       }
       let store = app.store("Sparus.json")?;
-      let cms_url = match store.get("cms_url") {
-        Some(url_json) => {
-          if let tauri_plugin_store::JsonValue::String(url_string) = url_json {
-            url_string
-          } else {
-            "http://127.0.0.1:8112".to_string()
-          }
-        }
-        None => "http://127.0.0.1:8112".to_string(),
-      };
-
-      let repository_url = match store.get("repository_url") {
-        Some(url_json) => {
-          if let tauri_plugin_store::JsonValue::String(url_string) = url_json {
-            url_string
-          } else {
-            "http://127.0.0.1:8012".to_string()
-          }
-        }
-        None => "http://127.0.0.1:8012".to_string(),
-      };
-
-      let launcher_name = match store.get("launcher_name") {
-        Some(name_json) => {
-          if let tauri_plugin_store::JsonValue::String(launcher_name_string) = name_json {
-            launcher_name_string
-          } else {
-            "kataster".to_string()
-          }
-        }
-        None => "kataster".to_string(),
-      };
-
-      let plugins_public_key = match store.get("plugins_public_key") {
-        Some(key_json) => {
-          if let tauri_plugin_store::JsonValue::String(key) = key_json {
-            key
-          } else {
-            String::new()
-          }
-        }
-        None => String::new(),
-      };
+      let cms_url = utils::get_or_set(&store, "cms_url", "http://127.0.0.1:8112");
+      let repository_url = utils::get_or_set(&store, "repository_url", "http://127.0.0.1:8012");
+      let launcher_name = utils::get_or_set(&store, "launcher_name", "kataster");
+      let plugins_public_key = utils::get_or_set(&store, "plugins_public_key", "");
+      store.save()?;
 
       tauri::async_runtime::spawn(rpc::start_rpc_client(
         app.handle().clone(),
