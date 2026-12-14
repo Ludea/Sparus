@@ -2,9 +2,8 @@ pub mod sparus {
   tonic::include_proto!("sparus");
 }
 
-use crate::{errors::SparusError, rpc::reqwest::StatusCode};
+use crate::{errors::SparusError, local_plugins, rpc::reqwest::StatusCode};
 use futures::StreamExt;
-use semver::Version;
 use sparus::{event_client::EventClient, EventType, Plugins};
 use std::{
   collections::HashMap,
@@ -46,8 +45,8 @@ async fn start_streaming<R: Runtime>(
   launcher_name: String,
   plugins_public_key: String,
 ) -> Result<(), SparusError> {
-  let app_data_dir_string = app_data_dir.display().to_string();
-  let plugins = get_list_plugins_with_versions(app_data_dir_string.clone()).await?;
+  let plugins_dir = app_data_dir.join("plugins");
+  let plugins = get_list_plugins_with_versions(&plugins_dir)?;
   let response = client
     .sparus(Plugins {
       repository_name: launcher_name,
@@ -75,16 +74,19 @@ async fn start_streaming<R: Runtime>(
               "Plugin {plugin_name}: install/update failed: {err}"
             )),
           );
+        } else if let Err(err) =
+          local_plugins::register_remote(app, &plugin_name, plugins_dir.join(&plugin_name))
+        {
+          report(app, SparusError::PluginEvent(err));
         }
       }
       Ok(EventType::Delete) => {
-        if let Err(err) = fs::remove_dir_all(
-          Path::new(&app_data_dir_string)
-            .join("plugins")
-            .join(&plugin_name),
-        )
-        .await
-        {
+        if !local_plugins::is_valid_name(&plugin_name) {
+          report(
+            app,
+            SparusError::PluginEvent(format!("Invalid plugin name: {plugin_name:?}")),
+          );
+        } else if let Err(err) = fs::remove_dir_all(plugins_dir.join(&plugin_name)).await {
           report(
             app,
             SparusError::PluginEvent(format!("Plugin {plugin_name}: delete failed: {err}")),
@@ -233,11 +235,7 @@ async fn download_and_extract_archive(
   destination_dir: PathBuf,
   require_frontend_entrypoint: bool,
 ) -> Result<(), SparusError> {
-  if package_name.is_empty()
-    || !package_name
-      .chars()
-      .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-  {
+  if !local_plugins::is_valid_name(package_name) {
     return Err(SparusError::PluginEvent(
       "Invalid plugin archive name".into(),
     ));
@@ -330,48 +328,17 @@ async fn download_bytes(url: String) -> Result<Vec<u8>, SparusError> {
   Ok(bytes)
 }
 
-async fn get_list_plugins_with_versions(
-  app_data_dir: String,
+fn get_list_plugins_with_versions(
+  plugins_dir: &Path,
 ) -> Result<HashMap<String, String>, SparusError> {
-  let plugins_path = Path::new(&app_data_dir).join("plugins");
-  let mut list_plugins = HashMap::new();
-
-  if plugins_path.is_dir() {
-    for entry in std::fs::read_dir(&plugins_path)? {
-      let entry = entry?;
-
-      if !entry.path().is_dir() {
-        continue;
-      }
-
-      let plugin_name = entry.file_name().to_string_lossy().into_owned();
-
-      let plugin_dir = entry.path();
-
-      for file in std::fs::read_dir(&plugin_dir)? {
-        let file = file?;
-        let path = file.path();
-
-        if path.extension().and_then(|e| e.to_str()) != Some("wasm") {
-          continue;
-        }
-
-        if let Some(version) = get_plugin_version(&path) {
-          list_plugins.insert(plugin_name.clone(), version.to_string());
-        }
-
-        break;
-      }
-    }
+  if !plugins_dir.is_dir() {
+    return Ok(HashMap::new());
   }
 
-  Ok(list_plugins)
-}
-
-fn get_plugin_version(path: &Path) -> Option<Version> {
-  let stem = path.file_stem()?.to_str()?;
-
-  let (_, version) = stem.rsplit_once("_v")?;
-
-  Version::parse(version).ok()
+  Ok(
+    local_plugins::installed(plugins_dir)?
+      .into_iter()
+      .filter_map(|(name, dir)| Some((name, local_plugins::version(&dir)?.to_string())))
+      .collect(),
+  )
 }
