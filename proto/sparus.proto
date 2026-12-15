@@ -14,8 +14,9 @@ enum EventType {
 }
 
 message Message {
-  string plugin = 1;
-  EventType event_type = 2;
+  EventType event_type = 1;
+  optional string plugin = 2;
+  optional string repository = 3;
 }
 
 message Plugins {

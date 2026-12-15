@@ -42,54 +42,70 @@ async fn start_streaming<R: Runtime>(
   app_data_dir: PathBuf,
   client: &mut EventClient<Channel>,
   plugins_url: String,
-  launcher_name: String,
+  repository_name: String,
   plugins_public_key: String,
 ) -> Result<(), SparusError> {
   let plugins_dir = app_data_dir.join("plugins");
   let plugins = get_list_plugins_with_versions(&plugins_dir)?;
   let response = client
     .sparus(Plugins {
-      repository_name: launcher_name,
+      repository_name: repository_name.clone(),
       list_plugin: plugins,
     })
     .await?;
   let mut stream = response.into_inner();
   loop {
-    let item = match stream.message().await {
+    let item = stream.message().await;
+    let item = match item {
       Ok(Some(item)) => item,
       Ok(None) => return Ok(()),
       Err(status) => return Err(SparusError::Status(status)),
     };
     let plugin_name = item.plugin;
-    let url = format!("{}/plugins/{}", plugins_url, plugin_name);
+    let url = format!("{}/plugins/{}", plugins_url, plugin_name.clone().unwrap());
+
     match EventType::try_from(item.event_type) {
       Ok(EventType::Install) | Ok(EventType::Update) => {
-        if let Err(err) =
-          download_and_write_file(app_data_dir.clone(), url, &plugin_name, &plugins_public_key)
-            .await
-        {
+        if let Some(plugin_name) = plugin_name {
+          if let Err(err) =
+            download_and_write_file(app_data_dir.clone(), url, &plugin_name, &plugins_public_key)
+              .await
+          {
+            report(
+              app,
+              SparusError::PluginEvent(format!(
+                "Plugin {plugin_name}: install/update failed: {err}"
+              )),
+            );
+          } else if let Err(err) =
+            local_plugins::register_remote(app, &plugin_name, plugins_dir.join(&plugin_name))
+          {
+            report(app, SparusError::PluginEvent(err));
+          }
+        } else {
           report(
             app,
-            SparusError::PluginEvent(format!(
-              "Plugin {plugin_name}: install/update failed: {err}"
-            )),
+            SparusError::PluginEvent("Install/Update event missing plugin name".into()),
           );
-        } else if let Err(err) =
-          local_plugins::register_remote(app, &plugin_name, plugins_dir.join(&plugin_name))
-        {
-          report(app, SparusError::PluginEvent(err));
         }
       }
       Ok(EventType::Delete) => {
-        if !local_plugins::is_valid_name(&plugin_name) {
+        if let Some(plugin_name) = plugin_name {
+          if !local_plugins::is_valid_name(&plugin_name) {
+            report(
+              app,
+              SparusError::PluginEvent(format!("Invalid plugin name: {plugin_name}")),
+            );
+          } else if let Err(err) = fs::remove_dir_all(plugins_dir.join(&plugin_name)).await {
+            report(
+              app,
+              SparusError::PluginEvent(format!("Plugin {plugin_name}: delete failed: {err}")),
+            );
+          }
+        } else {
           report(
             app,
-            SparusError::PluginEvent(format!("Invalid plugin name: {plugin_name:?}")),
-          );
-        } else if let Err(err) = fs::remove_dir_all(plugins_dir.join(&plugin_name)).await {
-          report(
-            app,
-            SparusError::PluginEvent(format!("Plugin {plugin_name}: delete failed: {err}")),
+            SparusError::PluginEvent("Delete event missing plugin name".into()),
           );
         }
       }
@@ -123,8 +139,8 @@ async fn start_streaming<R: Runtime>(
         report(
           app,
           SparusError::PluginEvent(format!(
-            "Plugin {plugin_name}: unknown event type {}",
-            item.event_type
+            "Plugin {:?}: unknown event type {}",
+            plugin_name, item.event_type
           )),
         );
       }
@@ -137,7 +153,7 @@ pub async fn start_rpc_client<R: Runtime>(
   app_data_dir: PathBuf,
   cms_url: String,
   plugins_url: String,
-  launcher_name: String,
+  repository_name: String,
   plugins_public_key: String,
 ) {
   const MIN_BACKOFF: Duration = Duration::from_secs(1);
@@ -181,7 +197,7 @@ pub async fn start_rpc_client<R: Runtime>(
           app_data_dir.clone(),
           &mut client,
           plugins_url.clone(),
-          launcher_name.clone(),
+          repository_name.clone(),
           plugins_public_key.clone(),
         )
         .await

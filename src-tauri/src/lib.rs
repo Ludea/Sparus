@@ -98,7 +98,7 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
       let store = app.store("Sparus.json")?;
       let cms_url = utils::get_or_set(&store, "cms_url", "http://127.0.0.1:8112");
       let repository_url = utils::get_or_set(&store, "repository_url", "http://127.0.0.1:8012");
-      let launcher_name = utils::get_or_set(&store, "launcher_name", "kataster");
+      let repository_name = utils::get_or_set(&store, "repository_name", "kataster");
       let plugins_public_key = utils::get_or_set(&store, "plugins_public_key", "");
       store.save()?;
 
@@ -107,7 +107,7 @@ pub fn run_app<R: Runtime>(mut builder: Builder<R>) {
         app_data_dir.clone(),
         cms_url,
         repository_url,
-        launcher_name,
+        repository_name,
         plugins_public_key,
       ));
 
