@@ -41,7 +41,7 @@ async fn start_streaming<R: Runtime>(
   app: &AppHandle<R>,
   app_data_dir: PathBuf,
   client: &mut EventClient<Channel>,
-  plugins_url: String,
+  repository_url: String,
   repository_name: String,
   plugins_public_key: String,
 ) -> Result<(), SparusError> {
@@ -62,7 +62,7 @@ async fn start_streaming<R: Runtime>(
       Err(status) => return Err(SparusError::Status(status)),
     };
     let plugin_name = item.plugin;
-    let url = format!("{}/plugins/{}", plugins_url, plugin_name.clone().unwrap());
+    let url = format!("{}/downloads/plugins/", repository_url);
 
     match EventType::try_from(item.event_type) {
       Ok(EventType::Install) | Ok(EventType::Update) => {
@@ -112,7 +112,7 @@ async fn start_streaming<R: Runtime>(
       Ok(EventType::UpdateFrontend) => {
         if let Err(err) = download_and_write_frontend(
           app_data_dir.clone(),
-          format!("{plugins_url}/frontend"),
+          format!("{repository_url}/frontend"),
           &plugins_public_key,
         )
         .await
@@ -261,7 +261,6 @@ async fn download_and_extract_archive(
       "Plugin signing public key is not configured".into(),
     ));
   }
-
   let archive_url = format!("{url}/{package_name}.zip");
   let signature_url = format!("{archive_url}.minisig");
   let archive = download_bytes(archive_url).await?;

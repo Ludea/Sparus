@@ -130,9 +130,9 @@ impl Serialize for SparusError {
         s.serialize_field("kind", "plugin")?;
         s.serialize_field("message", &err.to_string())?;
       }
-      SparusError::PluginEvent(event_type) => {
-        s.serialize_field("kind", "plugin")?;
-        s.serialize_field("message", &format!("Plugin event {} not found", event_type))?;
+      SparusError::PluginEvent(err) => {
+        s.serialize_field("kind", "event")?;
+        s.serialize_field("message", &err.to_string())?;
       }
       SparusError::Plugin => {
         s.serialize_field("kind", "plugin")?;
