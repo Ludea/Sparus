@@ -466,8 +466,7 @@ impl PluginSystem {
     let mut config = Config::new();
     config
       .wasm_component_model_async(true)
-      .wasm_component_model_async(true)
-      .concurrency_support(true);
+      .wasm_component_model_threading(true);
     let engine =
       Engine::new(&config).unwrap_or_else(|err| panic!("Unable to start wasm runtime: {}", err));
     Self {
