@@ -23,15 +23,17 @@ interface PluginContextType {
 const PluginsContext = createContext<PluginContextType | null>(null);
 
 const addPluginElement = (elements: ReactElement[], element: ReactElement) => {
-  const alreadyRegistered = elements.some(
-    (registered) => registered.key === element.key && registered.type === element.type,
+  const index = elements.findIndex((registered) =>
+    element.key !== null
+      ? registered.key === element.key
+      : registered.key === null && registered.type === element.type,
   );
 
-  if (alreadyRegistered) return elements;
+  if (index === -1) return [...elements, element];
+  if (elements[index] === element) return elements;
 
-  return [...elements, element];
+  return elements.map((registered, i) => (i === index ? element : registered));
 };
-
 export const PluginsProvider: FC<{ children: ReactNode }> = ({ children }) => {
   const [header, setHeader] = useState<ReactElement[]>([]);
   const [body, setBody] = useState<ReactElement[]>([]);
