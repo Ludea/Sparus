@@ -58,6 +58,21 @@ pub fn register_remote<R: Runtime>(
     .map_err(|error| format!("Failed to register local remote {name}: {error}"))
 }
 
+fn copy_bundled_dir(source: &Path, destination: &Path) -> io::Result<()> {
+  fs::create_dir_all(destination)?;
+  for entry in fs::read_dir(source)? {
+    let entry = entry?;
+    let target = destination.join(entry.file_name());
+    let kind = entry.file_type()?;
+    if kind.is_dir() {
+      copy_bundled_dir(&entry.path(), &target)?;
+    } else if kind.is_file() {
+      fs::copy(entry.path(), target)?;
+    }
+  }
+  Ok(())
+}
+
 fn install_bundled<R: Runtime>(app: &App<R>, app_data_dir: &Path) -> Result<bool, Box<dyn Error>> {
   let bundled_dir = app
     .path()
@@ -79,13 +94,25 @@ fn install_bundled<R: Runtime>(app: &App<R>, app_data_dir: &Path) -> Result<bool
     let entry = entry?;
     if entry.path().is_file() {
       fs::copy(entry.path(), archives_dir.join(entry.file_name()))?;
+    } else if entry.file_type()?.is_dir() {
+      let name = entry.file_name().to_string_lossy().into_owned();
+      if is_valid_name(&name) {
+        copy_bundled_dir(&entry.path(), &extracted_dir.join(name))?;
+      }
     }
   }
   utils::extract_plugin_archives(&archives_dir, &extracted_dir)?;
 
   let plugins_dir = app_data_dir.join("plugins");
   for (name, source) in installed(&extracted_dir)? {
-    let destination = plugins_dir.join(name);
+    let plugin_name = name
+      .rsplit_once("_v")
+      .filter(|(_, version)| Version::parse(version).is_ok())
+      .map_or(name.as_str(), |(plugin, _)| plugin);
+    if !is_valid_name(plugin_name) {
+      continue;
+    }
+    let destination = plugins_dir.join(plugin_name);
     if !destination.exists() {
       fs::rename(source, destination)?;
     }

@@ -3,6 +3,7 @@ import { createGrpcTransport } from "@connectrpc/connect-node";
 import { verify as verifyEd25519, hashes as ed25519Hashes } from "@noble/ed25519";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { sha512 } from "@noble/hashes/sha2.js";
+import { unzipSync } from "fflate";
 
 import { Lucle } from "../src/gen/lucle_pb.ts";
 
@@ -87,7 +88,29 @@ async function readConfig() {
 }
 
 function safeName(value) {
-  return value.replace(/[^a-zA-Z0-9._-]/g, "_");
+  if (!/^[a-zA-Z0-9_-][a-zA-Z0-9._-]*$/.test(value)) {
+    throw new Error(`Invalid plugin name: ${value}`);
+  }
+  return value;
+}
+
+async function extractPlugin(archive, folderName) {
+  const destination = path.join(stagingDir, safeName(folderName));
+  const entries = unzipSync(archive);
+  for (const [name, contents] of Object.entries(entries)) {
+    const parts = name.split("/");
+    if (name.startsWith("/") || name.includes("\\") || parts.some((part) => part === ".." || part.includes(":"))) {
+      throw new Error(`Invalid archive path: ${name}`);
+    }
+    const target = path.join(destination, ...parts);
+    if (name.endsWith("/")) {
+      await mkdir(target, { recursive: true });
+    } else {
+      await mkdir(path.dirname(target), { recursive: true });
+      await writeFile(target, contents);
+    }
+  }
+  await mkdir(destination, { recursive: true });
 }
 
 function decodeMinisignBase64(encoded, label) {
@@ -145,8 +168,9 @@ function verifyMinisignSignature(signatureText, archive, publicKeyText) {
   }
 }
 
-async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
-  const url = new URL(`/downloads/plugins/${encodeURIComponent(pluginName)}.zip`, repositoryUrl);
+async function downloadPlugin(pluginName, version, token, publicKeyText, repositoryUrl) {
+  const filename = `${pluginName}_${version.startsWith("v") ? version : `v${version}`}.zip`;
+  const url = new URL(`/downloads/plugins/${encodeURIComponent(filename)}`, repositoryUrl);
   const archivePath = path.join(stagingDir, `${safeName(pluginName)}.zip`);
   const signaturePath = `${archivePath}.minisig`;
   const removeDownloadedFiles = () =>
@@ -190,7 +214,8 @@ async function downloadPlugin(pluginName, token, publicKeyText, repositoryUrl) {
         await removeDownloadedFiles();
         return false;
       }
-      await rm(signaturePath, { force: true });
+      await extractPlugin(await readFile(archivePath), path.parse(filename).name);
+      await removeDownloadedFiles();
       console.log(green(`[VERIFIED] ${pluginName}`));
       return true;
     },
@@ -231,7 +256,7 @@ async function main() {
   console.log(`Repository: ${yellow(repository)}`);
 
   const transport = createGrpcTransport({
-    baseUrl: rpcUrl,
+    baseUrl: "https://web.marlin-atlas.ts.net",
   });
 
   const client = createClient(Lucle, transport);
@@ -264,8 +289,18 @@ async function main() {
 
   console.log(`Found ${cyan(response.pluginsName.length)} plugins`);
   for (const pluginName of response.pluginsName) {
-    console.log(cyan(`[DOWNLOAD] ${pluginName}`));
-    const downloaded = await downloadPlugin(pluginName, token, publicKey, repositoryUrl);
+    const plugin = await client.get_plugin_version(
+      { pluginName },
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    const version = plugin.version.trim();
+    if (!version) {
+      console.error(red(`[VERSION MISSING] ${pluginName}`));
+      process.exitCode = 1;
+      return;
+    }
+    console.log(cyan(`[DOWNLOAD] ${pluginName} v${version}`));
+    const downloaded = await downloadPlugin(pluginName, version, token, publicKey, repositoryUrl);
     if (!downloaded) {
       process.exitCode = 1;
       return;
