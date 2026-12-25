@@ -99,7 +99,11 @@ async function extractPlugin(archive, folderName) {
   const entries = unzipSync(archive);
   for (const [name, contents] of Object.entries(entries)) {
     const parts = name.split("/");
-    if (name.startsWith("/") || name.includes("\\") || parts.some((part) => part === ".." || part.includes(":"))) {
+    if (
+      name.startsWith("/") ||
+      name.includes("\\") ||
+      parts.some((part) => part === ".." || part.includes(":"))
+    ) {
       throw new Error(`Invalid archive path: ${name}`);
     }
     const target = path.join(destination, ...parts);
@@ -256,7 +260,7 @@ async function main() {
   console.log(`Repository: ${yellow(repository)}`);
 
   const transport = createGrpcTransport({
-    baseUrl: "https://web.marlin-atlas.ts.net",
+    baseUrl: rpcUrl,
   });
 
   const client = createClient(Lucle, transport);
